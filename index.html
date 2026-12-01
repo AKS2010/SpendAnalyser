@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>SpendAnalyser</title>
-  <meta name="description" content="Log an expense in seconds, track budgets and see where your money goes. Works offline.">
+  <meta name="description" content="Log an expense in seconds, track accounts, budgets and goals, and sync across devices. Works offline.">
   <meta name="theme-color" content="#0f766e">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -17,10 +17,14 @@
 <body>
   <header class="topbar">
     <h1 class="brand"><span class="logo" aria-hidden="true">◆</span> SpendAnalyser</h1>
-    <button class="icon-btn" data-act="lock-now" id="lockBtn" title="Lock app" hidden>🔒</button>
+    <div class="top-actions">
+      <button class="icon-btn sync-badge" id="syncBadge" data-tab="settings" title="Cloud sync" hidden>☁️<i></i></button>
+      <button class="icon-btn" data-act="lock-now" id="lockBtn" title="Lock app" hidden>🔒</button>
+      <button class="icon-btn" data-tab="settings" title="Settings" aria-label="Settings">⚙️</button>
+    </div>
   </header>
 
-  <main id="view" tabindex="-1"></main>
+  <main id="view" tabindex="-1"><div class="empty">Loading…</div></main>
 
   <button class="fab" data-act="open-add" aria-label="Add transaction">+</button>
 
@@ -28,8 +32,8 @@
     <button data-tab="home" class="active"><span>🏠</span>Home</button>
     <button data-tab="history"><span>📜</span>History</button>
     <button data-tab="stats"><span>📊</span>Stats</button>
-    <button data-tab="plan"><span>🎯</span>Budgets</button>
-    <button data-tab="settings"><span>⚙️</span>Settings</button>
+    <button data-tab="accounts"><span>🏦</span>Accounts</button>
+    <button data-tab="plan"><span>🎯</span>Plan</button>
   </nav>
 
   <!-- Add / edit sheet -->
@@ -39,18 +43,24 @@
       <h2 id="sheetTitle">Add</h2>
       <button class="icon-btn" data-act="close-add" aria-label="Close">✕</button>
     </div>
-    <div class="seg" role="tablist">
+    <div class="seg seg3" role="tablist">
       <button data-type="expense" class="active">Expense</button>
       <button data-type="income">Income</button>
+      <button data-type="transfer">Transfer</button>
     </div>
     <div class="amount-display" id="amountDisplay">0</div>
     <div class="cat-grid" id="catGrid"></div>
     <div class="row2">
-      <input id="noteInput" type="text" placeholder="Note (optional)" maxlength="80" autocomplete="off">
-      <input id="dateInput" type="date">
+      <label class="field"><span id="accLabel">Account</span><select id="accInput"></select></label>
+      <label class="field" id="toAccWrap" hidden><span>To</span><select id="toAccInput"></select></label>
+      <label class="field" id="memberWrap" hidden><span>Who</span><select id="memberInput"></select></label>
     </div>
     <div class="row2">
-      <label class="field-inline">Repeat
+      <input id="noteInput" type="text" placeholder="Note (optional)" maxlength="80" autocomplete="off">
+      <input id="dateInput" type="date" aria-label="Date">
+    </div>
+    <div class="row2">
+      <label class="field"><span>Repeat</span>
         <select id="repeatInput">
           <option value="">Never</option>
           <option value="weekly">Weekly</option>
@@ -58,6 +68,19 @@
           <option value="yearly">Yearly</option>
         </select>
       </label>
+      <label class="field" id="repeatModeWrap" hidden><span>How</span>
+        <select id="repeatMode">
+          <option value="auto">Add automatically</option>
+          <option value="remind">Remind me</option>
+        </select>
+      </label>
+    </div>
+    <div class="row2 attach-row">
+      <div class="receipt">
+        <label class="btn small">📎 Receipt<input type="file" id="receiptInput" accept="image/*" hidden></label>
+        <img id="receiptThumb" alt="Receipt" data-act="view-receipt" hidden>
+        <button class="del" id="receiptRemove" data-act="remove-receipt" hidden aria-label="Remove receipt">✕</button>
+      </div>
       <label class="check"><input type="checkbox" id="presetInput"> Save as quick button</label>
     </div>
     <div class="keypad" id="keypad">
@@ -71,6 +94,9 @@
       <button class="btn primary" data-act="save-tx" id="saveBtn">Save</button>
     </div>
   </section>
+
+  <!-- Receipt viewer -->
+  <div class="viewer" id="viewer" data-act="close-viewer" hidden><img id="viewerImg" alt="Receipt"></div>
 
   <!-- Lock screen -->
   <section class="lock" id="lock" hidden>
@@ -89,6 +115,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="app.js"></script>
+  <script type="module" src="src/app.js"></script>
 </body>
 </html>

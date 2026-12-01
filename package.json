@@ -1,0 +1,11 @@
+{
+  "name": "spendanalyser",
+  "private": true,
+  "type": "module",
+  "description": "Offline-first expense tracker PWA with optional encrypted cloud sync",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "start": "python -m http.server 8765",
+    "mock-sync": "node tools/mock-supabase.mjs"
+  }
+}
