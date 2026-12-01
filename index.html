@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>SpendAnalyser</title>
+  <meta name="description" content="Log an expense in seconds, track budgets and see where your money goes. Works offline.">
+  <meta name="theme-color" content="#0f766e">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="SpendAnalyser">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 class="brand"><span class="logo" aria-hidden="true">◆</span> SpendAnalyser</h1>
+    <button class="icon-btn" data-act="lock-now" id="lockBtn" title="Lock app" hidden>🔒</button>
+  </header>
+
+  <main id="view" tabindex="-1"></main>
+
+  <button class="fab" data-act="open-add" aria-label="Add transaction">+</button>
+
+  <nav class="tabbar" aria-label="Main">
+    <button data-tab="home" class="active"><span>🏠</span>Home</button>
+    <button data-tab="history"><span>📜</span>History</button>
+    <button data-tab="stats"><span>📊</span>Stats</button>
+    <button data-tab="plan"><span>🎯</span>Budgets</button>
+    <button data-tab="settings"><span>⚙️</span>Settings</button>
+  </nav>
+
+  <!-- Add / edit sheet -->
+  <div class="backdrop" id="backdrop" hidden></div>
+  <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+    <div class="sheet-head">
+      <h2 id="sheetTitle">Add</h2>
+      <button class="icon-btn" data-act="close-add" aria-label="Close">✕</button>
+    </div>
+    <div class="seg" role="tablist">
+      <button data-type="expense" class="active">Expense</button>
+      <button data-type="income">Income</button>
+    </div>
+    <div class="amount-display" id="amountDisplay">0</div>
+    <div class="cat-grid" id="catGrid"></div>
+    <div class="row2">
+      <input id="noteInput" type="text" placeholder="Note (optional)" maxlength="80" autocomplete="off">
+      <input id="dateInput" type="date">
+    </div>
+    <div class="row2">
+      <label class="field-inline">Repeat
+        <select id="repeatInput">
+          <option value="">Never</option>
+          <option value="weekly">Weekly</option>
+          <option value="monthly">Monthly</option>
+          <option value="yearly">Yearly</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="presetInput"> Save as quick button</label>
+    </div>
+    <div class="keypad" id="keypad">
+      <button>1</button><button>2</button><button>3</button>
+      <button>4</button><button>5</button><button>6</button>
+      <button>7</button><button>8</button><button>9</button>
+      <button>.</button><button>0</button><button data-key="back" aria-label="Delete digit">⌫</button>
+    </div>
+    <div class="sheet-actions">
+      <button class="btn danger" data-act="delete-tx" id="deleteBtn" hidden>Delete</button>
+      <button class="btn primary" data-act="save-tx" id="saveBtn">Save</button>
+    </div>
+  </section>
+
+  <!-- Lock screen -->
+  <section class="lock" id="lock" hidden>
+    <div class="lock-inner">
+      <div class="logo big" aria-hidden="true">◆</div>
+      <p>Enter PIN</p>
+      <div class="dots" id="pinDots"></div>
+      <div class="keypad" id="pinPad">
+        <button>1</button><button>2</button><button>3</button>
+        <button>4</button><button>5</button><button>6</button>
+        <button>7</button><button>8</button><button>9</button>
+        <span></span><button>0</button><button data-key="back" aria-label="Delete digit">⌫</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
