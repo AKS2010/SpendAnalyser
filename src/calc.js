@@ -193,6 +193,29 @@ export function goalProgress(goal, saved, today) {
   return { pct, remaining, perMonth, monthsLeft };
 }
 
+/* ---------- linked categories (e.g. Investments → investment account) ---------- */
+// A category can point at one of your own accounts: a specific one (linkAccount) or the first of a
+// type (linkType). Paying into it is then a transfer, so it moves money instead of counting as spending.
+export const SAVE_TYPES = ['savings', 'investment'];
+export function linkTarget(cat, accounts, fromId) {
+  if (!cat || cat.type !== 'expense' || (!cat.linkAccount && !cat.linkType)) return null;
+  const live = accounts.filter(a => !a.archived && a.id !== fromId);
+  return live.find(a => a.id === cat.linkAccount) || (cat.linkType ? live.find(a => a.type === cat.linkType) : null) || null;
+}
+// Turns an expense in a linked category into a transfer to the linked account. The category is kept,
+// so the transaction still shows as "Investments". Anything else is returned unchanged.
+export function applyCategoryLink(t, cats, accounts) {
+  if (t.type !== 'expense') return t;
+  const target = linkTarget(cats.find(c => c.id === t.cat), accounts, t.account);
+  return target ? { ...t, type: 'transfer', toAccount: target.id } : t;
+}
+// Money moved from cash/bank accounts into savings and investment accounts in a month.
+export function savedInMonth(accounts, tx, mk) {
+  const type = Object.fromEntries(accounts.map(a => [a.id, a.type]));
+  return sumAmt(txInMonth(tx, mk).filter(t => t.type === 'transfer' &&
+    LIQUID_TYPES.includes(type[t.account]) && SAVE_TYPES.includes(type[t.toAccount])));
+}
+
 /* ---------- sync merge ---------- */
 export const COLLECTIONS = ['tx', 'cats', 'accounts', 'recurring', 'presets', 'goals'];
 export const DOCS = ['budgets', 'prefs'];

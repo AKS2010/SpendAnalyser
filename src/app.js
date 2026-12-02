@@ -19,10 +19,11 @@ const DEFAULT_CATS = [
   ['bills', 'Bills', '💡', '#eab308', 'expense'], ['home', 'Home & Rent', '🏠', '#8b5cf6', 'expense'],
   ['health', 'Health', '💊', '#14b8a6', 'expense'], ['fun', 'Fun', '🎬', '#ef4444', 'expense'],
   ['travel', 'Travel', '✈️', '#06b6d4', 'expense'], ['subs', 'Subscriptions', '🔁', '#6366f1', 'expense'],
+  ['invest', 'Investments', '📈', '#0d9488', 'expense', 'investment'], ['saving', 'Savings', '🐷', '#84cc16', 'expense', 'savings'],
   ['interest', 'Interest & fees', '🏦', '#a16207', 'expense'], ['other', 'Other', '📦', '#64748b', 'expense'],
   ['salary', 'Salary', '💼', '#16a34a', 'income'], ['gift', 'Gifts', '🎁', '#d946ef', 'income'],
   ['other-in', 'Other income', '💰', '#0ea5e9', 'income'],
-].map(([id, name, emoji, color, type]) => ({ id, name, emoji, color, type, updatedAt: 0 }));
+].map(([id, name, emoji, color, type, linkType]) => ({ id, name, emoji, color, type, ...(linkType ? { linkType } : {}), updatedAt: 0 }));
 const PALETTE = ['#f97316', '#22c55e', '#3b82f6', '#ec4899', '#eab308', '#8b5cf6', '#14b8a6', '#ef4444', '#06b6d4', '#6366f1', '#84cc16', '#f43f5e'];
 const ACCOUNT_TYPES = { bank: ['🏦', 'Bank'], cash: ['💵', 'Cash'], savings: ['🐷', 'Savings'], investment: ['📈', 'Investment'], asset: ['🏡', 'Other asset'], credit: ['💳', 'Credit card'], loan: ['📄', 'Loan'] };
 const CURRENCIES = ['EUR', 'USD', 'GBP', 'DKK', 'SEK', 'NOK', 'CHF', 'INR', 'JPY', 'AUD', 'CAD', 'SGD', 'AED', 'CNY', 'BRL', 'ZAR', 'PLN'];
@@ -54,6 +55,12 @@ function normalize(s) {
   s.tx.forEach(t => { if (!t.account) t.account = acc0; if (t.updatedAt == null) t.updatedAt = t.ts || 1; });
   s.recurring.forEach(r => { if (!r.account) r.account = acc0; if (!r.mode) r.mode = 'auto'; });
   s.tombstones ||= {};
+  // New built-in categories (e.g. Investments) reach existing users too, ahead of "Other", unless they deleted them.
+  for (const c of d.cats) {
+    if (s.cats.some(x => x.id === c.id) || s.tombstones[`cats:${c.id}`]) continue;
+    const i = s.cats.findIndex(x => x.id === 'interest' || x.id === 'other');
+    s.cats.splice(i < 0 ? s.cats.length : i, 0, c);
+  }
   s.local.dirty ||= {};
   s.local.alerts ||= {};
   return s;
@@ -265,8 +272,8 @@ function txItem(t) {
   const c = cat(t.cat);
   const transfer = t.type === 'transfer';
   const sign = t.type === 'income' ? '+' : transfer ? '' : '−';
-  const title = t.note || (transfer ? `${acc(t.account).name} → ${acc(t.toAccount).name}` : c.name);
-  const sub = transfer ? `Transfer · ${acc(t.account).name} → ${acc(t.toAccount).name}` : `${c.name}${state.accounts.length > 1 ? ' · ' + acc(t.account).name : ''}`;
+  const title = t.note || (transfer ? (t.cat ? c.name : `${acc(t.account).name} → ${acc(t.toAccount).name}`) : c.name);
+  const sub = transfer ? `${t.cat && t.note ? c.name + ' · ' : t.cat ? '' : 'Transfer · '}${acc(t.account).name} → ${acc(t.toAccount).name}` : `${c.name}${state.accounts.length > 1 ? ' · ' + acc(t.account).name : ''}`;
   const sel = ui.selectMode;
   return `<li class="tx${sel && ui.selected.has(t.id) ? ' selected' : ''}" data-act="${sel ? 'toggle-sel' : 'edit-tx'}" data-id="${esc(t.id)}">
     ${sel ? `<input type="checkbox" tabindex="-1" ${ui.selected.has(t.id) ? 'checked' : ''} aria-label="Select">` : ''}
@@ -295,6 +302,7 @@ function viewHome() {
   const mk = ui.month, prevMk = addMonths(mk, -1);
   const cur = C.monthTotals(state.tx, mk), prev = C.monthTotals(state.tx, prevMk);
   const cf = C.cashFlow(state.accounts, state.tx, mk);
+  const saved = C.savedInMonth(state.accounts, state.tx, mk);
   const nw = C.netWorth(state.accounts, state.tx);
   const isCurrent = mk === monthKey(new Date());
   const today = new Date();
@@ -332,6 +340,7 @@ function viewHome() {
       <div><div class="lbl">Out</div><div class="val expense">${money(cf.outflow)}</div></div>
       <div><div class="lbl">Net</div><div class="val">${money(cf.net)}</div></div>
     </div>
+    ${saved ? `<p class="small" style="margin:10px 0 0">📈 Saved &amp; invested <b>${money(saved)}</b> <span class="muted">· included in Out, not in Expenses</span></p>` : ''}
     <button class="linkish" data-tab="accounts">Net worth <b>${money(nw.net)}</b> ›</button>
   </div>
   ${budgetCard}
@@ -529,7 +538,7 @@ function viewAccounts() {
   const nw = C.netWorth(state.accounts, state.tx);
   const live = liveAccounts(), archived = state.accounts.filter(a => a.archived);
   const assets = live.filter(a => !isLiability(a)), liabs = live.filter(isLiability);
-  const editing = ui.editAcc === 'new' ? { type: 'bank' } : ui.editAcc ? state.accounts.find(a => a.id === ui.editAcc) : null;
+  const editing = ui.editAcc === 'new' ? { type: ui.newAccType || 'bank' } : ui.editAcc ? state.accounts.find(a => a.id === ui.editAcc) : null;
   const history = C.monthlySeries(state.tx, monthKey(new Date()), 6).map(s => ({ mk: s.mk, value: C.netWorth(state.accounts, state.tx.filter(t => t.date <= C.monthBounds(s.mk).to)).net }));
   const min = Math.min(...history.map(h => h.value), 0), max = Math.max(...history.map(h => h.value), 1);
   const pts = history.map((h, i) => `${10 + i * 58},${80 - (h.value - min) / (max - min || 1) * 70}`).join(' ');
@@ -686,8 +695,10 @@ function viewSettings() {
       <p class="muted small" style="margin:10px 0 0">Keeps casual eyes out on a shared device. Local data is not encrypted by the PIN; cloud data is encrypted by your sync passphrase.</p>
     </div>
     <div class="card"><h3>Categories</h3>
+      <p class="muted small" style="margin:0 0 8px">Link a category to one of your accounts and anything you log in it becomes a transfer to that account: it adds to your savings or investments and net worth instead of counting as spending.</p>
       <ul class="list">${state.cats.map(c => `<li class="tx static compact"><div class="ico sm" style="background:${c.color}22">${c.emoji}</div>
         <div class="body"><div class="title">${esc(c.name)}</div><div class="sub">${c.type}</div></div>
+        ${c.type === 'expense' ? `<select class="cat-link" data-link-cat="${c.id}" aria-label="Where ${esc(c.name)} money goes">${linkOptions(c)}</select>` : ''}
         <button class="del" data-act="del-cat" data-id="${c.id}" aria-label="Delete ${esc(c.name)}">✕</button></li>`).join('')}</ul>
       <div class="add-row"><input type="text" id="newCatEmoji" placeholder="🙂" maxlength="4"><input type="text" id="newCatName" placeholder="Name" maxlength="24">
         <select id="newCatType">${opt('expense', 'Expense')}${opt('income', 'Income')}</select><button class="btn" data-act="add-cat">Add</button></div>
@@ -722,7 +733,7 @@ function viewSettings() {
       <div class="btn-row"><button class="btn" data-act="demo">Load demo data</button><button class="btn danger" data-act="reset">Erase all data</button></div>
       <p class="muted small" style="margin:10px 0 0">${state.tx.length} transactions · ${state.accounts.length} accounts · stored on this device${state.local.sync?.session ? ' and synced' : ' only'}.</p>
     </div>
-    <p class="muted small" style="text-align:center">SpendAnalyser v2.0 · works offline</p>`;
+    <p class="muted small" style="text-align:center">SpendAnalyser v2.1 · works offline</p>`;
 }
 
 /* ================= add / edit sheet ================= */
@@ -732,7 +743,7 @@ function accountOptions(selected, exclude) {
 }
 async function openSheet(tx, preset = {}) {
   sheet.editId = tx?.id || null;
-  sheet.type = tx?.type || preset.type || 'expense';
+  sheet.type = tx?.type === 'transfer' && tx.cat ? 'expense' : tx?.type || preset.type || 'expense';
   sheet.amount = tx ? String(tx.amount) : preset.amount ? String(preset.amount) : '';
   sheet.cat = tx?.cat || preset.cat || state.cats.find(c => c.type === sheet.type)?.id;
   sheet.account = tx?.account || preset.account || state.local.defaultAccount || liveAccounts()[0]?.id;
@@ -766,10 +777,23 @@ function drawSheet() {
     if (!sheet.toAccount || sheet.toAccount === sheet.account) sheet.toAccount = liveAccounts().find(a => a.id !== sheet.account)?.id || '';
     $('#toAccInput').innerHTML = accountOptions(sheet.toAccount, sheet.account);
   }
+  drawLinkHint();
   $('#repeatModeWrap').hidden = !$('#repeatInput').value;
   const n = parseFloat(sheet.amount || '0');
   $('#amountDisplay').textContent = sheet.amount && (sheet.amount.endsWith('.') || /\.\d?0$/.test(sheet.amount)) ? sheet.amount : money(n);
   $('#amountDisplay').className = 'amount-display ' + (transfer ? '' : sheet.type);
+}
+// Expense in a linked category (e.g. Investments): say where the money goes, or how to set that up.
+function drawLinkHint() {
+  const el = $('#linkHint'), c = state.cats.find(x => x.id === sheet.cat);
+  const linked = sheet.type === 'expense' && c && (c.linkAccount || c.linkType);
+  el.hidden = !linked;
+  if (!linked) return;
+  const from = $('#accInput').value || sheet.account;
+  const target = C.linkTarget(c, state.accounts, from);
+  el.innerHTML = target
+    ? `${ACCOUNT_TYPES[target.type]?.[0] || '⇄'} Moves to <b>${esc(target.name)}</b> · counted as saving, not spending`
+    : `No ${esc(ACCOUNT_TYPES[c.linkType]?.[1].toLowerCase() || 'linked')} account yet, so this counts as spending. <button class="linkish inline" data-act="new-link-acc" data-type="${esc(c.linkType || 'investment')}">Add one</button>`;
 }
 async function drawReceipt() {
   const img = $('#receiptThumb');
@@ -808,10 +832,11 @@ async function saveSheet() {
     if (!sheet.toAccount || sheet.toAccount === sheet.account) { toast('Pick two different accounts'); return; }
   } else if (!sheet.cat) { toast('Pick a category'); return; }
   const date = $('#dateInput').value || todayIso();
-  const fields = {
+  const fields = C.applyCategoryLink({
     type: sheet.type, amount, cat: transfer ? null : sheet.cat, account: sheet.account, toAccount: transfer ? sheet.toAccount : null,
     note: $('#noteInput').value.trim(), date, member: $('#memberInput').value || null,
-  };
+  }, state.cats, state.accounts);
+  const linked = !transfer && fields.type === 'transfer';
   let receiptId = sheet.receiptRemoved ? null : sheet.receiptId;
   if ((sheet.receipt || sheet.receiptRemoved) && sheet.receiptId) await delReceipt(sheet.receiptId);
   if (sheet.receipt) { receiptId = uid(); await putReceipt(receiptId, sheet.receipt); }
@@ -832,7 +857,7 @@ async function saveSheet() {
     }
     put('tx', tx);
     if ($('#presetInput').checked && !transfer) put('presets', { id: uid(), amount, cat: sheet.cat, note: fields.note, type: sheet.type, account: sheet.account });
-    toast(`${transfer ? 'Transfer' : sheet.type === 'income' ? 'Income' : 'Expense'} ${money(amount)} added`, `<button data-act="undo" data-id="${tx.id}">Undo</button>`);
+    toast(linked ? `${money(amount)} moved to ${acc(fields.toAccount).name}` : `${transfer ? 'Transfer' : sheet.type === 'income' ? 'Income' : 'Expense'} ${money(amount)} added`, `<button data-act="undo" data-id="${tx.id}">Undo</button>`);
     if (repeat) runRecurring();
   }
   if (fields.type === 'expense') fireAlerts(monthOf(date), sheet.cat, before);
@@ -849,6 +874,23 @@ function toast(msg, html) {
   toastTimer = setTimeout(() => { el.hidden = true; }, 4000);
 }
 
+/* ================= linked categories ================= */
+function linkOptions(c) {
+  const val = c.linkAccount ? 'acc:' + c.linkAccount : c.linkType ? 'type:' + c.linkType : '';
+  const o = [opt('', 'Spending'), ...C.SAVE_TYPES.map(ty => opt('type:' + ty, `→ any ${ACCOUNT_TYPES[ty][1].toLowerCase()} account`))];
+  o.push(...liveAccounts().filter(a => a.type !== 'credit' && a.type !== 'loan').map(a => opt('acc:' + a.id, `→ ${a.name}`)));
+  return o.map(h => h.replace(`value="${esc(val)}"`, `value="${esc(val)}" selected`)).join('');
+}
+// Offers to turn earlier expenses in linked categories into transfers (after a link or account is added).
+function convertLinked() {
+  const hits = state.tx.map(t => [t, C.applyCategoryLink(t, state.cats, state.accounts)]).filter(([a, b]) => a !== b);
+  if (!hits.length) return;
+  const names = [...new Set(hits.map(([t]) => cat(t.cat).name))].join(', ');
+  if (!confirm(`Also move ${hits.length} earlier ${names} expense${hits.length > 1 ? 's' : ''} into the linked account? They will stop counting as spending.`)) return;
+  hits.forEach(([, b]) => put('tx', b));
+  toast(`Moved ${hits.length} transaction${hits.length > 1 ? 's' : ''}`);
+}
+
 /* ================= quick log (presets & URL) ================= */
 function quickLog({ amount, cat: c, note, type, account }) {
   const a = round2(+amount);
@@ -858,9 +900,9 @@ function quickLog({ amount, cat: c, note, type, account }) {
   const accId = state.accounts.some(x => x.id === account) ? account : state.local.defaultAccount;
   const catId = known && known.type === ty ? c : (ty === 'income' ? 'other-in' : 'other');
   const before = budgetSnapshot(monthOf(todayIso()), catId);
-  const t = put('tx', { id: uid(), type: ty, amount: a, cat: catId, account: accId, note: note || '', date: todayIso(), ts: Date.now() });
-  toast(`${cat(t.cat).emoji} ${money(a)} logged`, `<button data-act="undo" data-id="${t.id}">Undo</button>`);
-  if (ty === 'expense') fireAlerts(monthOf(t.date), catId, before);
+  const t = put('tx', C.applyCategoryLink({ id: uid(), type: ty, amount: a, cat: catId, account: accId, note: note || '', date: todayIso(), ts: Date.now() }, state.cats, state.accounts));
+  toast(t.type === 'transfer' ? `${cat(t.cat).emoji} ${money(a)} moved to ${acc(t.toAccount).name}` : `${cat(t.cat).emoji} ${money(a)} logged`, `<button data-act="undo" data-id="${t.id}">Undo</button>`);
+  if (t.type === 'expense') fireAlerts(monthOf(t.date), catId, before);
   commit();
   return true;
 }
@@ -908,7 +950,7 @@ function download(name, data, type) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 const TX_HEADER = ['Date', 'Type', 'Category', 'Account', 'To account', 'Amount', 'Signed amount', 'Note', 'Who', 'Receipt'];
-const txRow = t => [t.date, t.type, t.type === 'transfer' ? '' : cat(t.cat).name, acc(t.account).name, t.toAccount ? acc(t.toAccount).name : '',
+const txRow = t => [t.date, t.type, t.cat ? cat(t.cat).name : '', acc(t.account).name, t.toAccount ? acc(t.toAccount).name : '',
   t.amount, t.type === 'income' ? t.amount : t.type === 'expense' ? -t.amount : 0, t.note || '', t.member || '', t.receiptId ? 'yes' : ''];
 function exportCsv(list) {
   download(`spendanalyser-${todayIso()}.csv`, toCsv([TX_HEADER, ...list.map(txRow)]), 'text/csv;charset=utf-8');
@@ -976,7 +1018,7 @@ function finishBankImport() {
     const k = `${r.date}|${r.type}|${C.cents(r.amount)}|${normNote(r.note)}`;
     if (seen.has(k)) { dup++; continue; }
     seen.add(k);
-    put('tx', { id: uid(), type: r.type, amount: r.amount, cat: r.cat, account: b.account, note: r.note, date: r.date, ts: Date.now(), imported: true });
+    put('tx', C.applyCategoryLink({ id: uid(), type: r.type, amount: r.amount, cat: r.cat, account: b.account, note: r.note, date: r.date, ts: Date.now(), imported: true }, state.cats, state.accounts));
     added++;
   }
   ui.bank = null;
@@ -997,13 +1039,10 @@ function importOwnCsv(rows) {
     const account = findAcc(r[ix('account')]) || state.local.defaultAccount;
     const toAccount = type === 'transfer' ? findAcc(r[ix('to account')]) : null;
     if (type === 'transfer' && !toAccount) continue;
-    let c = null;
-    if (type !== 'transfer') {
-      const name = (r[ix('category')] || '').trim();
-      c = state.cats.find(x => x.name.toLowerCase() === name.toLowerCase() || x.id === name);
-      if (!c && name) c = put('cats', { id: uid(), name: name.slice(0, 24), emoji: '🏷️', color: PALETTE[state.cats.length % PALETTE.length], type });
-    }
-    put('tx', { id: uid(), type, amount: round2(amount), cat: type === 'transfer' ? null : c ? c.id : (type === 'income' ? 'other-in' : 'other'), account, toAccount,
+    const name = (r[ix('category')] || '').trim();
+    let c = name ? state.cats.find(x => x.name.toLowerCase() === name.toLowerCase() || x.id === name) : null;
+    if (type !== 'transfer' && !c && name) c = put('cats', { id: uid(), name: name.slice(0, 24), emoji: '🏷️', color: PALETTE[state.cats.length % PALETTE.length], type });
+    put('tx', { id: uid(), type, amount: round2(amount), cat: type === 'transfer' ? (c?.id || null) : c ? c.id : (type === 'income' ? 'other-in' : 'other'), account, toAccount,
       note: ix('note') >= 0 ? (r[ix('note')] || '').trim() : '', member: ix('who') >= 0 ? (r[ix('who')] || '').trim() || null : null, date, ts: Date.now() });
     n++;
   }
@@ -1067,6 +1106,7 @@ function loadDemo() {
   const rnd = (lo, hi) => round2(lo + Math.random() * (hi - lo));
   const ensureAcc = a => { if (!state.accounts.some(x => x.id === a.id)) put('accounts', a); };
   ensureAcc({ id: 'savings', name: 'Savings', type: 'savings', opening: 4000 });
+  ensureAcc({ id: 'broker', name: 'Index funds', type: 'investment', opening: 6000 });
   ensureAcc({ id: 'visa', name: 'Visa card', type: 'credit', opening: -250, limit: 3000, dueDay: 15 });
   ensureAcc({ id: 'carloan', name: 'Car loan', type: 'loan', opening: -14000, rate: 6.5, emi: 380, dueDay: 5 });
   const cashAcc = state.accounts.find(a => a.id === 'cash');
@@ -1085,6 +1125,7 @@ function loadDemo() {
     out.push({ type: 'income', amount: 3400, cat: 'salary', note: 'Salary', date: m(1), account: 'main' });
     out.push({ type: 'expense', amount: 1100, cat: 'home', note: 'Rent', date: m(2), account: 'main' });
     out.push({ type: 'transfer', amount: 300, note: 'Monthly saving', date: m(3), account: 'main', toAccount: 'savings' });
+    out.push({ type: 'transfer', amount: 250, cat: 'invest', note: 'Monthly index fund', date: m(4), account: 'main', toAccount: 'broker' });
     out.push({ type: 'transfer', amount: 380, note: 'Car loan EMI', date: m(5), account: 'main', toAccount: 'carloan' });
     out.push({ type: 'expense', amount: 75, cat: 'interest', note: 'Loan interest', date: m(5), account: 'carloan' });
     out.push({ type: 'transfer', amount: 400, note: 'Card payment', date: m(14), account: 'main', toAccount: 'visa' });
@@ -1336,7 +1377,8 @@ document.addEventListener('click', async e => {
     case 'export-xlsx-all': exportXlsx([...state.tx].sort(sortTx)); break;
     case 'export-backup': await exportBackup(); break;
     // accounts
-    case 'new-acc': ui.editAcc = 'new'; render(); break;
+    case 'new-acc': ui.editAcc = 'new'; ui.newAccType = null; render(); break;
+    case 'new-link-acc': closeSheet(); ui.tab = 'accounts'; ui.editAcc = 'new'; ui.newAccType = el.dataset.type; render(); $('#accForm')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); break;
     case 'edit-acc': ui.editAcc = id; render(); $('#accForm')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); break;
     case 'cancel-acc': ui.editAcc = null; render(); break;
     case 'save-acc': {
@@ -1349,7 +1391,8 @@ document.addEventListener('click', async e => {
       if (type === 'credit') a.limit = num('#accLimit');
       if (type === 'loan') { a.rate = num('#accRate'); a.emi = num('#accEmi'); }
       if (C.LIABILITY_TYPES.includes(type)) a.dueDay = num('#accDue');
-      put('accounts', a); ui.editAcc = null; commit(); break;
+      put('accounts', a); ui.editAcc = null; ui.newAccType = null;
+      convertLinked(); commit(); break;
     }
     case 'archive-acc': { const a = state.accounts.find(x => x.id === ui.editAcc); put('accounts', { ...a, archived: !a.archived }); ui.editAcc = null; commit(); break; }
     case 'delete-acc': {
@@ -1391,8 +1434,8 @@ document.addEventListener('click', async e => {
       const fallback = c.type === 'income' ? 'other-in' : 'other';
       if (id === fallback) { toast('This fallback category cannot be deleted'); break; }
       if (!confirm(used.length ? `Delete “${c.name}”? Its ${used.length} transactions move to “${cat(fallback).name}”.` : `Delete “${c.name}”?`)) break;
-      used.forEach(t => put('tx', { ...t, cat: fallback }));
-      state.recurring.filter(r => r.cat === id).forEach(r => put('recurring', { ...r, cat: fallback }));
+      used.forEach(t => put('tx', { ...t, cat: t.type === 'transfer' ? null : fallback }));
+      state.recurring.filter(r => r.cat === id).forEach(r => put('recurring', { ...r, cat: r.type === 'transfer' ? null : fallback }));
       state.presets.filter(p => p.cat === id).forEach(p => del('presets', p.id));
       if (state.budgets.byCat[id] || state.budgets.annualByCat[id]) {
         const byCat = { ...state.budgets.byCat }, annualByCat = { ...state.budgets.annualByCat };
@@ -1447,6 +1490,12 @@ document.addEventListener('change', async e => {
   const t = e.target;
   const bankMap = { bkDate: 'date', bkDesc: 'desc', bkAmount: 'amount', bkDebit: 'debit', bkCredit: 'credit' };
   if (bankMap[t.id] && ui.bank) { ui.bank.map[bankMap[t.id]] = +t.value; render(); return; }
+  if (t.dataset.linkCat) {
+    const c = state.cats.find(x => x.id === t.dataset.linkCat), [kind, ref] = t.value.split(':');
+    const { linkAccount, linkType, ...rest } = c;
+    put('cats', { ...rest, ...(kind === 'acc' ? { linkAccount: ref } : kind === 'type' ? { linkType: ref } : {}) });
+    convertLinked(); return commit();
+  }
   switch (t.id) {
     case 'fType': ui.fType = t.value; ui.selected.clear(); return render();
     case 'fCat': ui.fCat = t.value; ui.selected.clear(); return render();
@@ -1460,7 +1509,7 @@ document.addEventListener('change', async e => {
       for (const id of ui.selected) {
         const x = state.tx.find(y => y.id === id);
         if (!x) continue;
-        if (t.id === 'bulkCat') { if (x.type === 'transfer' || cat(t.value).type !== x.type) { skipped++; continue; } put('tx', { ...x, cat: t.value }); }
+        if (t.id === 'bulkCat') { if (x.type === 'transfer' || cat(t.value).type !== x.type) { skipped++; continue; } put('tx', C.applyCategoryLink({ ...x, cat: t.value }, state.cats, state.accounts)); }
         else if (t.id === 'bulkAcc') { if (x.toAccount === t.value) { skipped++; continue; } put('tx', { ...x, account: t.value }); }
         else put('tx', { ...x, date: t.value });
         n++;

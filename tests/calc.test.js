@@ -143,3 +143,40 @@ test('sync merge is last-write-wins and respects deletions', () => {
   assert.equal(C.applyRecord(s, { kind: 'budgets', id: 'budgets', updatedAt: 6, data: { total: 99 } }), true);
   assert.equal(s.budgets.total, 99);
 });
+
+test('linked category: expense into Investments becomes a transfer to the investment account', () => {
+  const cats = [{ id: 'invest', type: 'expense', linkType: 'investment' }, { id: 'food', type: 'expense' }, { id: 'pinned', type: 'expense', linkAccount: 'sav2' }];
+  const accounts = [
+    { id: 'main', type: 'bank', opening: 1000 }, { id: 'broker', type: 'investment', opening: 0 },
+    { id: 'sav1', type: 'savings', opening: 0 }, { id: 'sav2', type: 'savings', opening: 0 },
+  ];
+  const inv = C.applyCategoryLink({ type: 'expense', amount: 250, cat: 'invest', account: 'main', date: '2026-03-04' }, cats, accounts);
+  assert.equal(inv.type, 'transfer');
+  assert.equal(inv.toAccount, 'broker');
+  assert.equal(inv.cat, 'invest'); // keeps its category for display
+  const food = { type: 'expense', amount: 9, cat: 'food', account: 'main', date: '2026-03-05' };
+  assert.equal(C.applyCategoryLink(food, cats, accounts), food);
+  // a specific account wins over the first of a type
+  assert.equal(C.applyCategoryLink({ type: 'expense', amount: 5, cat: 'pinned', account: 'main' }, cats, accounts).toAccount, 'sav2');
+  // income is never linked
+  assert.equal(C.applyCategoryLink({ type: 'income', amount: 5, cat: 'invest', account: 'main' }, cats, accounts).type, 'income');
+
+  const tx = [inv, food, { type: 'income', amount: 3000, cat: 'salary', account: 'main', date: '2026-03-01' }];
+  const m = C.monthTotals(tx, '2026-03');
+  assert.equal(m.expense, 9);              // investment is not spending
+  assert.equal(m.savings, 2991);
+  assert.equal(C.accountBalance(accounts[0], tx), 3741); // 1000 + 3000 − 250 − 9
+  assert.equal(C.accountBalance(accounts[1], tx), 250);
+  assert.equal(C.netWorth(accounts, tx).net, 3991); // investing does not change net worth
+  assert.equal(C.savedInMonth(accounts, tx, '2026-03'), 250);
+  assert.equal(C.savedInMonth(accounts, tx, '2026-04'), 0);
+});
+
+test('linked category without a matching account stays an expense', () => {
+  const cats = [{ id: 'invest', type: 'expense', linkType: 'investment' }];
+  const t = { type: 'expense', amount: 100, cat: 'invest', account: 'main' };
+  assert.equal(C.applyCategoryLink(t, cats, [{ id: 'main', type: 'bank' }]), t);
+  // archived accounts and the paying account itself are not targets
+  assert.equal(C.applyCategoryLink(t, cats, [{ id: 'main', type: 'bank' }, { id: 'old', type: 'investment', archived: true }]), t);
+  assert.equal(C.applyCategoryLink({ ...t, account: 'broker' }, cats, [{ id: 'broker', type: 'investment' }]).type, 'expense');
+});

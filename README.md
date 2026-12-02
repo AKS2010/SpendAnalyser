@@ -33,6 +33,7 @@ Inspired by the "log it in one tap" idea of quick-entry trackers such as Tappy, 
 **Accounts**
 - Bank, cash, savings, investment, other assets, credit cards and loans
 - Transfers between accounts, never counted as income or spending
+- Linked categories: logging an **Investments** or **Savings** expense from your main account automatically moves the money into your investment or savings account, so it raises that balance instead of counting as spending. Link any category to any account under Settings → Categories; earlier expenses can be converted in one step
 - Credit cards: balance owed, limit utilisation, payment due date
 - Loans: outstanding principal, EMI, estimated months remaining
 - Net worth = assets − liabilities, with a 6-month history
@@ -86,7 +87,7 @@ The financial calculations live in `src/calc.js`, separate from the UI, and are 
 node --test tests/*.test.js
 ```
 
-The tests cover total income and expenses (no floating-point drift), net savings, savings rate, budget utilisation, alert thresholds, carry-forward, annual budgets, calendar-month boundaries, recurring generation without duplicates (including month-end and leap years), account balances, transfers, net worth, cash flow, loan amortisation, goal progress, sync conflict resolution, and CSV and amount/date parsing. GitHub Actions runs them on every push, and the site deploys only if they pass.
+The tests cover total income and expenses (no floating-point drift), net savings, savings rate, budget utilisation, alert thresholds, carry-forward, annual budgets, calendar-month boundaries, recurring generation without duplicates (including month-end and leap years), account balances, transfers, linked categories, net worth, cash flow, loan amortisation, goal progress, sync conflict resolution, and CSV and amount/date parsing. GitHub Actions runs them on every push, and the site deploys only if they pass.
 
 ## Deploy (GitHub Pages)
 
